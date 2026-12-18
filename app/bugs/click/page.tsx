@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 
-const product = { name: "Coffee mug", price: "12.5" as unknown as number };
+const product = { name: "Coffee mug", price: 12.5 };
 
 export default function CartPage() {
   const [total, setTotal] = useState("0.00");
