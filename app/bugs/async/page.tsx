@@ -9,8 +9,8 @@ export default function ProductsPage() {
   const [products, setProducts] = useState<Product[]>([]);
   useEffect(() => {
     fetch(asset("/product.json"))
-      .then((res) => res.json())
-      .then(setProducts);
+      .then((res) => res.text())
+      .then((text) => setProducts(JSON.parse(text)));
   }, []);
   return (
     <main>
