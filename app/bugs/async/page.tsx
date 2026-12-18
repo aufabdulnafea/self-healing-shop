@@ -8,7 +8,7 @@ type Product = { id: number; name: string; price: number };
 export default function ProductsPage() {
   const [products, setProducts] = useState<Product[]>([]);
   useEffect(() => {
-    fetch(asset("/product.json"))
+    fetch(asset("/products.json"))
       .then((res) => res.text())
       .then((text) => setProducts(JSON.parse(text)));
   }, []);
