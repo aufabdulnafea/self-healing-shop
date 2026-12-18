@@ -1,12 +1,14 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { mkdir, readFile, writeFile, rm } from "node:fs/promises";
+import { existsSync } from "node:fs";
 import path from "node:path";
 import { PROVIDER, complete, claudeCode, parseJson } from "./ai.mjs";
 import { parseEvent, mapFrames } from "./stack.mjs";
 
 const exec = promisify(execFile);
 export const ROOT = path.resolve(import.meta.dirname, "..");
+const SOURCE_DIRS = ["app", "lib", "components", "__tests__"];
 const WRITABLE = /^(app|lib|components|__tests__)\/[\w\-./[\]()@]+\.(tsx?|css|json)$/;
 
 export async function sh(cmd, args, cwd = ROOT, env = {}) {
@@ -116,7 +118,7 @@ export async function fixIssue(issue, event, log = console.log) {
     let summary, checks, feedback;
     for (let i = 0; i < 2; i++) {
       await sh("git", ["checkout", "--", "."], dir);
-      await sh("git", ["clean", "-fd", "--", "app", "lib", "components", "__tests__"], dir);
+      await sh("git", ["clean", "-fd", "--", ...SOURCE_DIRS], dir);
       summary = await attempt(dir, prompt, feedback);
       checks = await runChecks(dir);
       log(`issue ${issue.id}: attempt ${i + 1} ${checks.ok ? "passed" : "failed"} local checks`);
@@ -125,7 +127,8 @@ export async function fixIssue(issue, event, log = console.log) {
     }
     if (!checks.ok) throw new Error(`AI fix failed local checks twice:\n${feedback}`);
 
-    await sh("git", ["add", "-A", "--", "app", "lib", "components", "__tests__"], dir);
+    // Only app code and tests get committed, whatever else the AI touched. git add fails on missing paths.
+    await sh("git", ["add", "-A", "--", ...SOURCE_DIRS.filter((d) => existsSync(path.join(dir, d)))], dir);
     const staged = await sh("git", ["diff", "--cached", "--name-only"], dir);
     if (!staged) throw new Error("AI made no changes");
     await sh("git", ["commit", "-m", `fix: ${clip(err.type, 30)}: ${clip(err.value, 60)}`, "-m", `${summary}\n\nGlitchTip issue ${issue.id}\nGenerated-by: ai-fixer (${PROVIDER})`], dir);
