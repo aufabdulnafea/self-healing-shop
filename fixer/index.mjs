@@ -6,6 +6,7 @@ import { fixIssue, sh } from "./fix.mjs";
 import { waitForChecks, prFiles, review } from "./review.mjs";
 import { decide } from "./policy.mjs";
 import { PROVIDER } from "./ai.mjs";
+import { parseEvent } from "./stack.mjs";
 
 const STATE = new URL("./state.json", import.meta.url);
 const PORT = Number(process.env.FIXER_PORT ?? 4000);
@@ -20,7 +21,13 @@ async function handle(issue) {
   state[id] = { status: "fixing", title: issue.title };
   await save();
   try {
-    const pr = await fixIssue(issue, await latestEvent(id), log);
+    const event = await latestEvent(id);
+    if (!parseEvent(event).frames.length) { // captureMessage etc.: nothing to fix
+      state[id].status = "skipped";
+      log(`issue ${id}: skipped, no stack trace`);
+      return await save();
+    }
+    const pr = await fixIssue(issue, event, log);
     state[id] = { ...state[id], status: "reviewing", pr };
     await save();
     log(`issue ${id}: PR #${pr} opened, waiting for CI`);
