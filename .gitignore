@@ -45,3 +45,4 @@ next-env.d.ts
 .env
 fixer/state.json
 .worktrees/
+fixer/fixer.log

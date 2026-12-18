@@ -61,6 +61,7 @@ node --env-file=.env fixer/index.mjs
 ```
 
 Open the site, trigger a bug, and watch the fixer log, GitHub PRs and GlitchTip.
+To keep a log: `node --env-file=.env fixer/index.mjs | tee fixer/fixer.log`.
 
 ## The merge gate (`fixer/policy.mjs`)
 
@@ -85,7 +86,7 @@ Otherwise the PR stays open with a comment listing the reasons, and the GlitchTi
 
 ## Collecting errors from real visitors
 
-The DSN points at `localhost:8000`, so only your own browser can report errors. For real visitors, put GlitchTip behind a public HTTPS URL, for example a small VPS with Caddy. Then set `GLITCHTIP_DOMAIN` and update the repo variable `NEXT_PUBLIC_SENTRY_DSN`.
+The DSN points at `localhost:8000`, so only your own browser can report errors. Chrome first asks to allow "local network access" for the site: allow it, or reports stay pending. Reports go to `...envelope/?glitchtip_key=` rather than the default `?sentry_key=` URL, which ad blockers drop. For real visitors, put GlitchTip behind a public HTTPS URL, for example a small VPS with Caddy. Then set `GLITCHTIP_DOMAIN` and update the repo variable `NEXT_PUBLIC_SENTRY_DSN`.
 
 ## Operating
 
