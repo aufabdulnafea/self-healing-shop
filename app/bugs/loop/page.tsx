@@ -7,7 +7,7 @@ const tags = [{ label: "new" }, { label: "sale" }, { label: "popular" }];
 export default function TagsPage() {
   useEffect(() => {
     const labels: string[] = [];
-    for (let i = 0; i <= tags.length; i++) labels.push(tags[i].label.toUpperCase());
+    for (let i = 0; i < tags.length; i++) labels.push(tags[i].label.toUpperCase());
     document.title = `Tags: ${labels.join(", ")}`;
   }, []);
   return (
