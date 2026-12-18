@@ -7,7 +7,7 @@ type User = { name: string; profile?: { displayName: string } };
 const user: User = { name: "ada" };
 
 function Greeting({ user }: { user: User }) {
-  return <p>Welcome back, {user.profile!.displayName.toUpperCase()}</p>;
+  return <p>Welcome back, {(user.profile?.displayName ?? user.name).toUpperCase()}</p>;
 }
 
 export default function ProfilePage() {
