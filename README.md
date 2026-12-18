@@ -1,36 +1,93 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Self-healing shop
 
-## Getting Started
+A small Next.js app on GitHub Pages. When a page throws in a visitor's browser, the error is collected, an AI writes a fix, a PR is opened, CI and a second AI review it, and the PR is merged only if every gate passes. The merge redeploys the site.
 
-First, run the development server:
-
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+```
+browser error ─▶ GlitchTip ─webhook/poll─▶ fixer ─▶ AI fix in a git worktree ─▶ lint/typecheck/test/build
+                                                                                 │
+             GlitchTip issue resolved ◀─ merge ◀─ policy gate ◀─ AI review ◀─ CI ◀─ PR
+                                     └─▶ Pages redeploys
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+All open source:
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+| Part | Tool |
+|---|---|
+| App | Next.js 16 (static export) |
+| Error collection | GlitchTip, through `@sentry/browser` |
+| AI fix | Ollama (open model), the Anthropic API, or Claude Code on your subscription |
+| AI review | PR-Agent (MIT) in Docker, or Claude Code |
+| CI security checks | Semgrep, gitleaks, `pnpm audit` |
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Planted bugs
 
-## Learn More
+The home page links to 4 pages, each with one bug:
 
-To learn more about Next.js, take a look at the following resources:
+| Page | Bug | Error type |
+|---|---|---|
+| `/bugs/render` | Click "Show profile": reads `profile.displayName` of a user with no profile | Render crash, caught by `global-error.tsx` |
+| `/bugs/click` | "Add to cart" calls `.toFixed` on a string price | Event handler throws |
+| `/bugs/async` | Fetches `product.json` instead of `products.json` | Unhandled promise rejection |
+| `/bugs/loop` | `i <= tags.length` loop | TypeError in `useEffect` |
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Setup
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+```sh
+pnpm install
+cp .env.example .env               # then set GLITCHTIP_SECRET_KEY=$(openssl rand -hex 32)
+docker compose up -d               # GlitchTip on http://localhost:8000
+./scripts/bootstrap-glitchtip.sh   # admin user, token, project, DSN, webhook alert → .env
+```
 
-## Deploy on Vercel
+GitHub (once):
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+```sh
+gh repo create <name> --public --source . --push
+gh api -X POST repos/{owner}/{repo}/pages -f build_type=workflow
+gh variable set NEXT_PUBLIC_SENTRY_DSN --body "$(grep ^NEXT_PUBLIC_SENTRY_DSN .env | cut -d= -f2-)"
+```
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Set `SITE_URL=https://<user>.github.io/<repo>/` in `.env`.
+
+Pick an AI provider in `.env`:
+- `AI_PROVIDER=ollama`: run `docker compose --profile ollama up -d`, then `docker compose exec ollama ollama pull qwen2.5-coder:7b`.
+- `AI_PROVIDER=anthropic`: set `ANTHROPIC_API_KEY`.
+- `AI_PROVIDER=claude-code`: uses the logged-in `claude` CLI.
+
+Run the fixer:
+
+```sh
+node --env-file=.env fixer/index.mjs
+```
+
+Open the site, trigger a bug, and watch the fixer log, GitHub PRs and GlitchTip.
+
+## The merge gate (`fixer/policy.mjs`)
+
+A PR is merged only when **all** of these hold:
+- CI passes: lint, typecheck, tests, build, Semgrep, gitleaks, `pnpm audit`.
+- The AI review reports no security concern and no possible bug.
+- The diff is at most 5 files and 200 lines.
+- The diff touches nothing outside app code and tests: `.github/`, `package.json`, the lockfile, config files, `fixer/`, `scripts/`, `.env*`.
+
+Otherwise the PR stays open with a comment listing the reasons, and the GlitchTip issue gets a note.
+
+## Security notes
+
+- **Error reports are untrusted.** Anyone can send events to a public DSN, and that text reaches the AI prompt. Mitigations:
+  - The prompt marks the text as untrusted and caps its length.
+  - The AI can only write files under `app/`, `lib/`, `components/` and `__tests__/`.
+  - Source maps are only fetched from `SITE_URL`.
+  - Every PR still has to pass CI, Semgrep and the review gate.
+- **Merges run as your `gh` user.** For stricter control, add branch protection that requires the CI checks.
+- **`GLITCHTIP_ALLOW_PRIVATE_IPS=True`** in `docker-compose.yml` lets the webhook reach the fixer on localhost. Turn it off if GlitchTip is exposed to other people.
+- **Source maps are public** (`productionBrowserSourceMaps`). That is fine for open source code.
+
+## Collecting errors from real visitors
+
+The DSN points at `localhost:8000`, so only your own browser can report errors. For real visitors, put GlitchTip behind a public HTTPS URL, for example a small VPS with Caddy. Then set `GLITCHTIP_DOMAIN` and update the repo variable `NEXT_PUBLIC_SENTRY_DSN`.
+
+## Operating
+
+- `fixer/state.json` records each handled issue: `merged`, `blocked` or `failed`. Delete an entry to retry that issue.
+- Tests: `pnpm test` (app) and `pnpm test:fixer` (fixer logic).

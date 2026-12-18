@@ -1,0 +1,49 @@
+# GlitchTip (open source, Sentry-compatible) + optional Ollama.
+x-glitchtip-env: &glitchtip-env
+  DATABASE_URL: postgres://postgres:postgres@postgres:5432/postgres
+  VALKEY_URL: "" # Postgres serves as queue and cache; keeps the stack to two containers
+  SECRET_KEY: ${GLITCHTIP_SECRET_KEY:?set GLITCHTIP_SECRET_KEY in .env}
+  GLITCHTIP_DOMAIN: ${GLITCHTIP_DOMAIN:-http://localhost:8000}
+  EMAIL_URL: consolemail://
+  DEFAULT_FROM_EMAIL: glitchtip@localhost
+  ENABLE_USER_REGISTRATION: "True"
+  ENABLE_OPENAPI: "True"
+  GLITCHTIP_ENABLE_UPTIME: "False"
+  # Browsers on the GitHub Pages site post events here.
+  CORS_ALLOW_ALL_ORIGINS: "True"
+  # Lets the alert webhook reach the fixer on this machine. Turn off if GlitchTip is exposed to other users.
+  GLITCHTIP_ALLOW_PRIVATE_IPS: "True"
+
+services:
+  postgres:
+    image: postgres:18
+    command: -c max_locks_per_transaction=512
+    environment:
+      POSTGRES_HOST_AUTH_METHOD: trust
+    volumes: [pg-data:/var/lib/postgresql]
+    restart: unless-stopped
+
+  glitchtip:
+    image: glitchtip/glitchtip:6
+    depends_on: [postgres]
+    ports: ["8000:8000"]
+    environment:
+      <<: *glitchtip-env
+      SERVER_ROLE: all_in_one
+    extra_hosts: ["host.docker.internal:host-gateway"] # webhook to the fixer on the host
+    volumes: [uploads:/code/uploads]
+    restart: unless-stopped
+
+  ollama:
+    image: ollama/ollama
+    profiles: [ollama]
+    ports: ["11434:11434"]
+    environment:
+      OLLAMA_CONTEXT_LENGTH: "32768"
+    volumes: [ollama:/root/.ollama]
+    restart: unless-stopped
+
+volumes:
+  pg-data:
+  uploads:
+  ollama:
